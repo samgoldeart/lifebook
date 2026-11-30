@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Life Book</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#15141b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <button data-a="bm" aria-label="Less energy">−</button>
+  <div id="bar" role="slider" aria-label="Energy" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div><span id="ev"></span><i id="dl"></i></div>
+  <button data-a="bp" aria-label="More energy">+</button>
+  <button data-a="set" data-k="hide" aria-label="Hide amounts">◐</button>
+</header>
+<main id="app"></main>
+<div id="nudge" hidden></div>
+<div id="toast" hidden></div>
+<nav>
+  <button data-a="go" data-v="home">Home</button>
+  <button data-a="go" data-v="quick">Quick</button>
+  <button data-a="go" data-v="cal">Calendar</button>
+  <button data-a="go" data-v="thoughts">Thoughts</button>
+  <button data-a="go" data-v="more">More</button>
+</nav>
+<dialog id="dlg"></dialog>
+<dialog id="tri"></dialog>
+<script src="app.js"></script>
+</body>
+</html>
