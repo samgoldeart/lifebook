@@ -11,8 +11,8 @@ const shiftM = (ym, n) => new Date(+ym.slice(0, 4), +ym.slice(5) - 1 + n, 1).toL
 const fmt = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 
 /* ---------- Data layer (the only code that touches IndexedDB; sync can plug in here later) ---------- */
-const DBV = 1; // bump + add a migration step in onupgradeneeded when the shape changes
-const STORES = ['chapters', 'quests', 'tasks', 'habits', 'habitLogs', 'energy', 'events', 'spend', 'earn', 'recurring', 'thoughts', 'meta'];
+const DBV = 2; // bump + add a migration step in onupgradeneeded when the shape changes
+const STORES = ['chapters', 'quests', 'tasks', 'habits', 'habitLogs', 'energy', 'events', 'spend', 'earn', 'recurring', 'thoughts', 'emotions', 'meta'];
 let db, S = {}, view = { v: 'home' };
 const DB = {
   open: () => new Promise((ok, no) => {
@@ -36,7 +36,7 @@ const ch = id => S.chapters.find(c => c.id === id) || { id: '', name: '', color:
 
 /* ---------- Defaults (all editable later in Settings → Customize) ---------- */
 const SEED = [['health', 'Health', '#6FBF9A', 5], ['mind', 'Mental Health', '#EBB08F', 5], ['people', 'Relationships', '#E49AAE', 4], ['work', 'Work', '#5F9BCB', -8], ['learn', 'Learning', '#D9BC5A', -3], ['chores', 'Chores & Cleaning', '#B59A86', -5], ['fin', 'Finances', '#A3B865', -2], ['spirit', 'Spiritual', '#9A86DB', 6], ['goals', 'Goals', '#C3C9D3', 0]];
-const HAB = [['health', 'Drink water', 'good', 2], ['health', 'Move my body', 'good', 5], ['spirit', 'Sit quietly', 'good', 5], ['people', 'Reach out to someone', 'good', 4], ['work', 'Deep focus block', 'good', -5], ['mind', 'Doomscrolling', 'bad', -3]];
+const HAB = [['health', 'Drink water', 'good', 2, '💧'], ['health', 'Move my body', 'good', 5, '🏃'], ['spirit', 'Sit quietly', 'good', 5, '🧘'], ['people', 'Reach out to someone', 'good', 4, '💬'], ['work', 'Deep focus block', 'good', -5, '🎯'], ['mind', 'Doomscrolling', 'bad', -3, '📱']];
 
 /* ---------- Energy ---------- */
 async function setE(v, cause, c) {
@@ -69,15 +69,15 @@ function ask(title, F) {
   });
 }
 const coerce = (F, r) => { const o = {}; F.forEach(f => { if (f.k in r) o[f.k] = f.n ? num(r[f.k]) : r[f.k]; }); return o; };
-const chOpts = () => vis().map(c => [c.id, c.name]);
+const chOpts = () => live('chapters').sort((a, b) => a.o - b.o).map(c => [c.id, c.name]);
 const catNames = () => [...new Set(['Food', 'Home', 'Transport', 'Health', 'Fun', 'Other', ...live('spend').map(x => x.cat)])];
 const thoughtCats = () => [...new Set([...S.meta.cats, ...live('thoughts').map(x => x.cat)])];
 const PT = 'Points (− drains, + restores)';
 const FIELDS = {
   quests: () => [{ k: 'title', l: 'Quest' }, { k: 'pts', l: 'Bonus points when finished (optional)', n: 1, val: 0 }, { k: 'state', l: 'State', type: 'select', opts: [['active', 'Active'], ['resting', 'Resting (paused, no pressure)'], ['done', 'Done']] }],
   tasks: () => [{ k: 'title', l: 'Task' }, { k: 'chapter', l: 'Chapter', type: 'select', opts: chOpts() }, { k: 'pts', l: PT, n: 1 }, { k: 'due', l: 'Due (optional)', type: 'date' }],
-  habits: () => [{ k: 'name', l: 'Habit' }, { k: 'kind', l: 'Kind', type: 'select', opts: [['good', 'Good: build it'], ['bad', 'Bad: notice it']] }, { k: 'pts', l: PT, n: 1 }],
-  thoughts: () => [{ k: 'text', l: 'Thought', type: 'area' }, { k: 'cat', l: 'Category', type: 'list', opts: thoughtCats(), val: 'Idea' }],
+  habits: o => [{ k: 'name', l: 'Habit' }, { k: 'emoji', l: 'Emoji', type: 'list', opts: ['💧', '🏃', '🧘', '📖', '🛏️', '🍎', '🚿', '🦷', '🌿', '🎨', '📵', '💬', '🎯', '📱', '🍬', '✨'] }, { k: 'color', l: 'Colour', type: 'color', val: (o && o.color) || ch((o && o.chapter) || S.meta.cur).color }, { k: 'kind', l: 'Kind', type: 'select', opts: [['good', 'Good: build it'], ['bad', 'Bad: notice it']] }, { k: 'chapter', l: 'Chapter', type: 'select', opts: chOpts() }, { k: 'pts', l: PT, n: 1 }],
+  thoughts: () => [{ k: 'text', l: 'Thought', type: 'area' }, { k: 'cat', l: 'Category', type: 'list', opts: thoughtCats(), val: 'Idea' }, { k: 'chapter', l: 'Chapter (optional)', type: 'select', opts: [['', 'None'], ...chOpts()] }, { k: 'archived', l: 'Where?', type: 'select', opts: [['', 'On my page'], ['1', 'Archived']] }],
   events: d => [{ k: 'title', l: 'What' }, { k: 'date', l: 'Date', type: 'date', val: today() }, ...(d && d.admin ? [] : [{ k: 'chapter', l: 'Chapter', type: 'select', opts: chOpts() }])],
   spend: () => [{ k: 'amount', l: 'Amount €', n: 1, dec: 1 }, { k: 'cat', l: 'Category', type: 'list', opts: catNames() }, { k: 'date', l: 'Date', type: 'date', val: today() }, { k: 'note', l: 'Note (optional)' }, { k: 'chapter', l: 'Chapter tag (optional)', type: 'select', opts: [['', 'None'], ...chOpts()] }],
   earn: () => [{ k: 'amount', l: 'Amount €', n: 1, dec: 1 }, { k: 'source', l: 'Source' }, { k: 'date', l: 'Date', type: 'date', val: today() }, { k: 'note', l: 'Note (optional)' }],
@@ -92,9 +92,10 @@ async function add(s, def = {}) {
 }
 async function edit(s, id) {
   const o = S[s].find(x => x.id === id), F = [...FIELDS[s](o), { k: '_x', l: 'Remove?', type: 'select', opts: [['', 'Keep'], ['1', 'Remove']] }];
-  const r = await ask('Edit', F.map(f => ({ ...f, val: o[f.k] })));
+  const r = await ask('Edit', F.map(f => ({ ...f, val: o[f.k] ?? f.val })));
   if (!r) return;
-  await DB.put(s, r._x ? { ...o, deleted: true } : { ...o, ...coerce(F, r) });
+  if (r._x) { await DB.put(s, { ...o, deleted: true }); toast('Removed', async () => { await DB.put(s, { ...o, deleted: false }); render(); }); return; }
+  await DB.put(s, { ...o, ...coerce(F, r) });
 }
 
 /* ---------- Derived helpers ---------- */
@@ -119,25 +120,18 @@ const streakOf = h => { const d = [...new Set(live('habitLogs').filter(l => l.ha
 /* ---------- Reusable row pieces ---------- */
 const taskRow = t => `<div class="row" data-a="tk" data-id="${t.id}" style="--c:${ch(t.chapter).color}"><span class="chk${t.done ? ' on' : ''}"></span><span class="g">${esc(t.title)}${t.due ? `<small>${t.due}</small>` : ''}</span>${pts(t.pts)}<button class="ic" data-a="ed" data-s="tasks" data-id="${t.id}">⋯</button></div>`;
 const habRow = h => {
-  const L = live('habitLogs').filter(l => l.habit === h.id), t = today(), c = ch(h.chapter).color;
-  if (h.kind === 'good') { const s = streakOf(h); return `<div class="row" data-a="hb" data-id="${h.id}" style="--c:${c}"><span class="chk${L.some(l => l.day === t) ? ' on' : ''}"></span><span class="g">${esc(h.name)}<small>${s.n ? `${s.n}-day streak${s.paused ? ' (paused, waiting for you)' : ''}` : 'ready when you are'}</small></span>${pts(h.pts)}<button class="ic" data-a="ed" data-s="habits" data-id="${h.id}">⋯</button></div>`; }
+  const L = live('habitLogs').filter(l => l.habit === h.id), t = today(), c = h.color || ch(h.chapter).color;
+  if (h.kind === 'good') { const s = streakOf(h); return `<div class="row" data-a="hb" data-id="${h.id}" style="--c:${c}"><span class="chk${L.some(l => l.day === t) ? ' on' : ''}"></span><span class="g">${esc(h.emoji || '')} ${esc(h.name)}<small>${s.n ? `${s.n}-day streak${s.paused ? ' (paused, waiting for you)' : ''}` : 'ready when you are'}</small></span>${pts(h.pts)}<button class="ic" data-a="ed" data-s="habits" data-id="${h.id}">⋯</button></div>`; }
   const ds = [...new Set(L.map(l => l.day))].sort(), w = L.filter(l => diffDays(t, l.day) < 7).length, p = L.filter(l => { const x = diffDays(t, l.day); return x >= 7 && x < 14; }).length, since = ds.length ? diffDays(t, ds[ds.length - 1]) : null;
   let best = since || 0; for (let i = 1; i < ds.length; i++) best = Math.max(best, diffDays(ds[i], ds[i - 1]));
-  return `<div class="row" style="--c:${c}"><span class="g">${esc(h.name)}<small>${w} this week · ${p} last week · ${since === null ? 'no entries yet' : since + ' days since last'} · longest stretch ${best}d</small></span><button class="pill" data-a="hb" data-id="${h.id}">It happened</button><button class="ic" data-a="ed" data-s="habits" data-id="${h.id}">⋯</button></div>`;
+  return `<div class="row" style="--c:${c}"><span class="g">${esc(h.emoji || '')} ${esc(h.name)}<small>${w} this week · ${p} last week · ${since === null ? 'no entries yet' : since + ' days since last'} · longest stretch ${best}d</small></span><button class="pill" data-a="hb" data-id="${h.id}">It happened</button><button class="ic" data-a="ed" data-s="habits" data-id="${h.id}">⋯</button></div>`;
 };
 const spark = (v, lo, hi, c = 'var(--ac)') => v.length < 2 ? '<p class="mu">A line appears once there are two or more days of data.</p>' : `<svg viewBox="0 0 320 90" class="sp"><polyline fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round" points="${v.map((y, i) => `${(i / (v.length - 1) * 308 + 6).toFixed(1)},${(84 - (y - lo) / ((hi - lo) || 1) * 78).toFixed(1)}`).join(' ')}"/></svg>`;
 const bars = (rows, f = x => x) => { const mx = Math.max(...rows.map(r => Math.abs(r[1])), 1); return rows.map(([k, v, c]) => `<div class="bar" style="--c:${c || 'var(--ac)'}"><span>${esc(k)}</span><div class="pg"><i style="width:${Math.abs(v) / mx * 100}%"></i></div><b>${f(v)}</b></div>`).join('') || '<p class="mu">Nothing yet. This fills in as you use the app.</p>'; };
 
 /* ---------- Views ---------- */
 const V = {};
-V.home = () => {
-  const t = today(), all = activity(), dn = all.filter(a => a.d === t), wk = all.filter(a => diffDays(t, a.d) < 7), tk = live('tasks').filter(x => !x.done && (!x.due || x.due <= t)).slice(0, 8);
-  return `<h1>Today</h1><p class="done">${dn.length ? 'Already done: ' + esc(dn.slice(-4).map(a => a.n).join(' · ')) : 'Blank page. Whatever you do first gets written here.'}</p>
-<div class="car">${vis().map(c => `<button class="cc" data-a="go" data-v="ch" data-id="${c.id}" style="--c:${c.color}"><b class="ser">${esc(c.name)}</b><small>${live('quests').filter(q => q.chapter === c.id && q.state === 'active').length} active quests<br>${wk.filter(a => a.ch === c.id).length} done this week</small></button>`).join('')}</div>
-<h2>Tasks for today</h2><div class="card">${tk.map(taskRow).join('') || '<p class="mu">Nothing due. Add one if you want to.</p>'}<button class="wide" data-a="add" data-s="tasks">+ Task</button></div>
-<h2>Quick log</h2><form class="card" data-f="log"><input name="t" placeholder="One line, saved to Thoughts" enterkeyhint="done"><button>Save</button></form>
-<div class="grid">${[['quick', 'Quick mode'], ['cal', 'Calendar'], ['admin', 'Admin'], ['thoughts', 'Thoughts'], ['stats', 'Stats'], ['sheet', 'Character sheet']].map(([v, l]) => `<button data-a="go" data-v="${v}">${l}</button>`).join('')}</div>`;
-};
+V.home = () => `<div class="pages">${LEAVES.map((f, i) => `<section class="leaf" data-i="${i}">${f()}</section>`).join('')}</div><div class="dots">${LEAVES.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>`;
 V.quick = () => {
   const c = ch(S.meta.cur), m = mat(), ev = dayItems(today()), hs = live('habits').filter(h => h.chapter === c.id);
   return `<h1>Quick</h1><h2>Today</h2><div class="card">${ev.map(i => `<div class="row2" style="--c:${i.c}"><i class="dot"></i><span class="g">${esc(i.t)}</span></div>`).join('') || '<p class="mu">No appointments today.</p>'}</div>
@@ -156,7 +150,7 @@ V.ch = () => {
 ${c.id === 'fin' ? fin() : ''}
 <h2>Quests</h2>${Q.filter(x => x.state === 'active').map(qc).join('') || '<p class="mu">No active quests.</p>'}<button class="wide" data-a="add" data-s="quests" data-ch="${c.id}">+ Quest</button>${other('resting')}${other('done')}
 <h2>Habits</h2><div class="card">${live('habits').filter(h => h.chapter === c.id).map(habRow).join('') || '<p class="mu">No habits yet.</p>'}<button class="wide" data-a="add" data-s="habits" data-ch="${c.id}">+ Habit</button></div>
-<h2>Tasks</h2><div class="card">${live('tasks').filter(t => t.chapter === c.id && !t.done).map(taskRow).join('') || '<p class="mu">No open tasks.</p>'}<button class="wide" data-a="add" data-s="tasks" data-ch="${c.id}">+ Task</button></div></div>`;
+<h2>Tasks</h2><div class="card">${live('tasks').filter(t => t.chapter === c.id && !t.done).map(taskRow).join('') || '<p class="mu">No open tasks.</p>'}<button class="wide" data-a="add" data-s="tasks" data-ch="${c.id}">+ Task</button></div>${chapterThoughts(c)}</div>`;
 };
 let FM = today().slice(0, 7);
 function fin() {
@@ -186,10 +180,11 @@ V.admin = () => {
 };
 let TF = '';
 V.thoughts = () => {
-  const L = live('thoughts').filter(x => !TF || (TF === '★' ? x.star : TF === 'pop' ? x.pop : x.cat === TF)).sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.t - a.t);
+  const ar = TF === 'archive', L = live('thoughts').filter(x => ar ? x.archived : !x.archived && (!TF || (TF === '★' ? x.star : TF === 'pop' ? x.pop : x.cat === TF))).sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.t - a.t);
   const chip = (f, l) => `<button class="chip${TF === f ? ' on' : ''}" data-a="fl" data-f="${esc(f)}">${esc(l)}</button>`;
-  return `<h1>Thoughts</h1><div class="chips">${chip('', 'All')}${chip('★', '★ Starred')}${chip('pop', 'Pop-ups')}${thoughtCats().map(c => chip(c, c)).join('')}</div>
-${L.map(x => `<div class="card"><p>${esc(x.text).replace(/\n/g, '<br>')}</p><small>${esc(x.cat)} · ${new Date(x.t).toLocaleDateString('en-GB')}</small><div class="row2"><span><button class="ic" data-a="tf" data-k="star" data-id="${x.id}" style="color:${x.star ? 'var(--mid)' : ''}">★</button><button class="ic" data-a="tf" data-k="pin" data-id="${x.id}" style="color:${x.pin ? 'var(--ac)' : ''}">⚑</button><button class="pill" data-a="tf" data-k="pop" data-id="${x.id}" style="${x.pop ? 'background:var(--ac);color:#111' : ''}">${x.pop ? 'Can pop up' : 'Pop up?'}</button></span><button class="ic" data-a="ed" data-s="thoughts" data-id="${x.id}">⋯</button></div></div>`).join('') || '<p class="mu">No thoughts here yet.</p>'}
+  return `<h1>Thoughts</h1><div class="chips">${chip('', 'All')}${chip('★', '★ Starred')}${chip('pop', 'Pop-ups')}${chip('archive', 'Archive')}${thoughtCats().map(c => chip(c, c)).join('')}</div>
+<p class="mu" style="font-size:13px">Swipe right to move, left to ${ar ? 'restore' : 'archive'}. Delete is in ⋯.</p>
+${L.map(x => `<div class="swrap"><div class="swhint l">Move</div><div class="swhint r">${ar ? 'Restore' : 'Archive'}</div><div class="card swipe" data-id="${x.id}"><p>${esc(x.text).replace(/\n/g, '<br>')}</p><small>${esc(x.cat)}${x.chapter ? ' · ' + esc(ch(x.chapter).name) : ''} · ${new Date(x.t).toLocaleDateString('en-GB')}</small><div class="row2"><span><button class="ic" data-a="tf" data-k="star" data-id="${x.id}" style="color:${x.star ? 'var(--mid)' : ''}">★</button><button class="ic" data-a="tf" data-k="pin" data-id="${x.id}" style="color:${x.pin ? 'var(--ac)' : ''}">⚑</button><button class="pill" data-a="tf" data-k="pop" data-id="${x.id}" style="${x.pop ? 'background:var(--ac);color:#111' : ''}">${x.pop ? 'Can pop up' : 'Pop up?'}</button></span><button class="ic" data-a="ed" data-s="thoughts" data-id="${x.id}">⋯</button></div></div></div>`).join('') || '<p class="mu">Nothing here yet.</p>'}
 <button class="wide pri" data-a="add" data-s="thoughts">+ Thought</button>`;
 };
 V.stats = () => {
@@ -200,7 +195,7 @@ V.stats = () => {
   const act = activity().filter(a => diffDays(t, a.d) < 30), bal = vis().map(c => [c.name, act.filter(a => a.ch === c.id).length, c.color]);
   const by = {}; live('spend').filter(x => x.date.startsWith(FM)).forEach(x => by[x.cat] = (by[x.cat] || 0) + x.amount);
   const months = [...Array(6)].map((_, i) => shiftM(today().slice(0, 7), i - 5)), sh = S.meta.savHist.map(x => x.v);
-  return `<h1>Stats</h1><h2>Energy, last 30 days</h2><div class="card">${spark(days.map(d => D[d]), 0, 100)}</div>
+  return `<h1>Stats</h1>${feelings()}<h2>Energy, last 30 days</h2><div class="card">${spark(days.map(d => D[d]), 0, 100)}</div>
 <h2>What costs me most</h2><div class="card">${bars(drains.map(([k, v]) => [k, v, 'var(--low)']))}</div>
 <h2>What restores me</h2><div class="card">${bars(rest.map(([k, v]) => [k, v, 'var(--hi)']))}</div>
 <h2>Points, 30 days</h2><div class="card">${bars([['Restored', E.filter(e => e.delta > 0).reduce((s, e) => s + e.delta, 0), 'var(--hi)'], ['Spent', E.filter(e => e.delta < 0).reduce((s, e) => s + e.delta, 0), 'var(--low)']])}</div>
@@ -224,6 +219,7 @@ V.more = () => `<h1>More</h1><div class="grid">${[['admin', 'Admin'], ['stats', 
 V.set = () => {
   const m = S.meta, L = { auto: 'Follow phone', light: 'Light', dark: 'Dark' }, P = { daily: 'Once a day', open: 'Every time I open', off: 'Off' };
   return `<h1>Settings</h1><div class="card">
+<div class="row" data-a="nm"><span class="g">My name on the cover</span><b>${esc(m.name)}</b></div>
 <div class="row" data-a="set" data-k="theme"><span class="g">Theme</span><b>${L[m.theme]}</b></div>
 <div class="row" data-a="set" data-k="rm"><span class="g">Reduced motion</span><b>${m.rm ? 'On' : 'Off'}</b></div>
 <div class="row" data-a="set" data-k="hide"><span class="g">Hide amounts</span><b>${m.hide ? 'On' : 'Off'}</b></div>
@@ -233,13 +229,14 @@ V.set = () => {
 };
 
 /* ---------- Render + navigation ---------- */
-function render() {
-  $('#app').innerHTML = V[view.v](); $('#app').dataset.v = view.v;
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === view.v));
+function render(only) {
+  const a = $('#app');
+  if (view.v === 'home' && a.dataset.v === 'home' && $('.pages')) LEAVES.forEach((f, i) => { if (only === undefined || only === i) $(`.leaf[data-i="${i}"]`).innerHTML = f(); });
+  else { a.innerHTML = V[view.v](); a.dataset.v = view.v; }
 }
-function go(v, id) { view = { v, id }; history.pushState(view, ''); render(); scrollTo(0, 0); }
+function go(v, id) { $('#drawer').classList.remove('on'); $('#veil').classList.remove('on'); view = { v, id }; history.pushState(view, ''); render(); scrollTo(0, 0); }
 window.onpopstate = e => { view = e.state || { v: 'home' }; render(); };
-function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 1600); }
+function toast(t, u) { const e = $('#toast'); toast.u = u; e.innerHTML = esc(t) + (u ? '<button data-a="undo">Undo</button>' : ''); e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, u ? 6000 : 1600); }
 function applyTheme() {
   const m = S.meta, th = m.theme === 'auto' ? (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light') : m.theme, h = document.documentElement;
   h.dataset.theme = th; m.rm ? h.setAttribute('data-rm', '') : h.removeAttribute('data-rm');
@@ -248,7 +245,7 @@ function applyTheme() {
 
 /* ---------- Actions ---------- */
 const A = {};
-document.addEventListener('click', e => { const t = e.target.closest('[data-a]'); if (t && A[t.dataset.a]) A[t.dataset.a](t.dataset); });
+document.addEventListener('click', e => { if (swiped) return; const t = e.target.closest('[data-a]'); if (t && A[t.dataset.a]) A[t.dataset.a](t.dataset); });
 document.addEventListener('submit', async e => {
   const f = e.target.dataset.f; if (!f) return; e.preventDefault();
   const v = String(new FormData(e.target).get('t')).trim(); if (!v) return;
@@ -262,6 +259,7 @@ A.bp = () => setE(S.meta.e + 5, 'manual');
 A.add = async d => {
   const c = ch(d.ch || S.meta.cur), def = { chapter: c.id };
   if (d.s === 'tasks' || d.s === 'habits') def.pts = c.dp;
+  if (d.s === 'habits') { def.emoji = '✨'; def.color = c.color; }
   if (d.s === 'chapters') Object.assign(def, { o: Date.now(), color: '#9aa0b5', dp: 0 });
   if (d.admin) def.admin = true; if (d.date) def.date = d.date;
   if (d.s === 'thoughts') { delete def.chapter; def.t = Date.now(); }
@@ -354,17 +352,127 @@ A.nd = async d => { if (d.z === '1') { const t = S.thoughts.find(x => x.id === d
   bar.onpointerup = () => { if (on) { on = 0; setE(v, 'manual'); } };
 })();
 
+
+/* ---------- v2: emotions, book pages, habit table, drawer, swipes, cover ---------- */
+let swiped = 0;
+const EMO = {
+  joy: { n: 'Joyful', c: '#D9BC5A', d: ['Proud', 'Hopeful', 'Playful', 'Grateful', 'Excited', 'Content'], e: ['Save it: one line in your log', 'Tell someone, or just smile at it', 'You don’t have to earn this feeling'] },
+  calm: { n: 'Calm', c: '#6FBF9A', d: ['Peaceful', 'Relaxed', 'Safe', 'Focused', 'Rested', 'Present'], e: ['Notice where in your body it lives', 'Stay a moment longer before the next thing', 'Note what helped, for later'] },
+  love: { n: 'Connected', c: '#E49AAE', d: ['Loved', 'Warm', 'Affectionate', 'Seen', 'Close', 'Tender'], e: ['Send someone a small message', 'Let it be soft, nothing to fix', 'Write it down while it is here'] },
+  sad: { n: 'Sad', c: '#5F9BCB', d: ['Lonely', 'Hurt', 'Disappointed', 'Grieving', 'Empty', 'Homesick'], e: ['Name it: “I feel sad right now”', 'Something warm to drink, a soft blanket', 'Tell one safe person, or sit near someone'] },
+  anx: { n: 'Anxious', c: '#9A86DB', d: ['Worried', 'Nervous', 'Panicky', 'Restless', 'Dread', 'Unsure'], e: ['Breathe out slowly, longer than the in-breath, five times', 'Name five things you can see', 'Choose one tiny next step, only one'] },
+  ang: { n: 'Angry', c: '#C9906B', d: ['Frustrated', 'Irritated', 'Resentful', 'Betrayed', 'Jealous', 'Furious'], e: ['Step away for a few minutes if you can', 'Shake out your hands and shoulders', 'Write the sentence you want to say, and don’t send it'] },
+  over: { n: 'Overloaded', c: '#7FB3B3', d: ['Overstimulated', 'Overwhelmed', 'Stuck', 'Scattered', 'Shut down', 'Burnt out'], e: ['Lower the input: dim light, quiet, headphones', 'Put one thing on hold. You’re allowed', 'Water, food, then decide'] },
+  numb: { n: 'Tired / numb', c: '#9a9fb0', d: ['Exhausted', 'Flat', 'Bored', 'Drained', 'Foggy', 'Disconnected'], e: ['A small sensory comfort: warm shower, soft fabric', 'One tiny action, two minutes, then stop', 'Resting counts. This passes'] }
+};
+const rad = Math.PI / 180;
+function wedge(cx, cy, r0, r1, a0, a1) {
+  const p = (r, a) => [(cx + r * Math.cos(a * rad)).toFixed(1), (cy + r * Math.sin(a * rad)).toFixed(1)], l = a1 - a0 > 180 ? 1 : 0, [x0, y0] = p(r1, a0), [x1, y1] = p(r1, a1), [x2, y2] = p(r0, a1), [x3, y3] = p(r0, a0);
+  return `M${x0} ${y0}A${r1} ${r1} 0 ${l} 1 ${x1} ${y1}L${x2} ${y2}A${r0} ${r0} 0 ${l} 0 ${x3} ${y3}Z`;
+}
+let EM = { core: null, done: null };
+function ring() {
+  const core = EM.core && EMO[EM.core], items = core ? core.d.map(d => ({ k: d, l: d, c: core.c })) : Object.keys(EMO).map(k => ({ k, l: EMO[k].n, c: EMO[k].c })), w = 360 / items.length;
+  const paths = items.map((it, i) => { const a0 = -90 + i * w + 1, a1 = -90 + (i + 1) * w - 1, m = (a0 + a1) / 2 * rad; return `<g><path d="${wedge(150, 150, 64, 142, a0, a1)}" fill="${it.c}" data-a="${core ? 'emd' : 'emc'}" data-k="${esc(it.k)}" role="button" aria-label="${esc(it.l)}"/><text x="${(150 + 103 * Math.cos(m)).toFixed(1)}" y="${(154 + 103 * Math.sin(m)).toFixed(1)}">${esc(it.l)}</text></g>`; }).join('');
+  return `<svg class="ring" viewBox="0 0 300 300"><g class="open-ring">${paths}</g><circle cx="150" cy="150" r="58" fill="var(--pg)"/><text class="ctr" x="150" y="${core ? 146 : 148}">${core ? esc(core.n) : 'How do you'}</text><text class="ctr" x="150" y="${core ? 166 : 168}">${core ? 'pick a shade' : 'feel now?'}</text></svg>`;
+}
+function leafNow() {
+  const t = today(), last = live('emotions').filter(e => e.day === t).sort((a, b) => b.t - a.t)[0], core = EM.core && EMO[EM.core];
+  let h = '<p class="hand lt">Present moment</p>';
+  if (EM.done) {
+    const e = EMO[EM.done.core];
+    h += `<div class="card" style="border-left:8px solid ${e.c}"><b class="ser">${esc(EM.done.detail || e.n)}</b><small>${EM.done.detail ? esc(e.n) + ' · ' : ''}saved to your page</small></div><h3 class="ser">Gentle ways through</h3><div class="card">${e.e.map(x => `<div class="row" style="cursor:default"><span class="g">${esc(x)}</span></div>`).join('')}</div><p class="mu" style="font-size:13px">If it feels too heavy to carry alone, reach out to someone you trust or a local crisis line.</p><button class="wide" data-a="emx">Choose again</button>`;
+  } else h += ring() + (core ? `<div class="grid"><button data-a="emx">‹ Back</button><button data-a="emb">Just “${esc(core.n)}”</button></div>` : last ? `<p class="mu" style="text-align:center">Earlier today: ${esc(last.detail || EMO[last.core].n)}</p>` : '');
+  return h;
+}
+function leafToday() {
+  const t = today(), dn = activity().filter(a => a.d === t), tk = live('tasks').filter(x => !x.done && (!x.due || x.due <= t)).slice(0, 8);
+  return `<p class="hand lt">Today</p><p class="done">${dn.length ? 'Already done: ' + esc(dn.slice(-4).map(a => a.n).join(' · ')) : 'A blank page. Whatever you do first gets written here.'}</p><div class="card">${tk.map(taskRow).join('') || '<p class="mu">Nothing due. Add one if you want to.</p>'}<button class="wide" data-a="add" data-s="tasks">+ Task</button></div><button class="wide" data-a="go" data-v="habits">Open habit tracker</button>`;
+}
+function leafLog() {
+  const L = live('thoughts').filter(x => x.cat === 'Log' && !x.archived).sort((a, b) => b.t - a.t).slice(0, 3), col = ['#f3dd7a', '#f4b8c8', '#b9e0c9'];
+  return `<p class="hand lt">Quick log</p><form class="sticky" data-f="log"><textarea name="t" placeholder="A thought, a moment, a to-do…" aria-label="Quick log"></textarea><button>Stick it on the page</button></form>${L.map((x, i) => `<div class="mini" style="background:${col[i]};transform:rotate(${i % 2 ? 1.5 : -1}deg)">${esc(x.text)}</div>`).join('')}<p class="mu" style="font-size:13px;text-align:center;margin-top:16px">Photos for your diary come in a later version.</p>`;
+}
+const LEAVES = [leafNow, leafToday, leafLog];
+A.emc = d => { EM = { core: d.k, done: null }; render(0); };
+A.emd = async d => { await DB.put('emotions', { core: EM.core, detail: d.k, t: Date.now(), day: today() }); EM.done = { core: EM.core, detail: d.k }; render(0); };
+A.emb = async () => { await DB.put('emotions', { core: EM.core, detail: '', t: Date.now(), day: today() }); EM.done = { core: EM.core, detail: '' }; render(0); };
+A.emx = () => { EM = { core: null, done: null }; render(0); };
+function feelings() {
+  const t = today(), E = live('emotions').filter(e => diffDays(t, e.day) < 30);
+  const strip = [...Array(14)].map((_, i) => { const d = addDays(t, i - 13), e = E.filter(x => x.day === d).sort((a, b) => b.t - a.t)[0]; return `<i class="fd" title="${d}" style="background:${e ? EMO[e.core].c : 'var(--pg2)'}"></i>`; }).join('');
+  return `<h2>Feelings, last 14 days</h2><div class="card"><div class="strip">${strip}</div></div><h2>Feelings, 30 days</h2><div class="card">${bars(Object.entries(EMO).map(([k, v]) => [v.n, E.filter(e => e.core === k).length, v.c]))}</div>`;
+}
+function chapterThoughts(c) {
+  const T = live('thoughts').filter(t => t.chapter === c.id && !t.archived);
+  return T.length ? `<h2>Thoughts</h2>${T.map(t => `<div class="card"><p>${esc(t.text)}</p><small>${esc(t.cat)}</small></div>`).join('')}` : '';
+}
+let HW = 0;
+V.habits = () => {
+  const t = today(), dow = (new Date().getDay() + 6) % 7, st = addDays(t, -dow + 7 * HW), days = [...Array(7)].map((_, i) => addDays(st, i)), H = live('habits'), logs = live('habitLogs'), f = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return `<h1>Habits</h1><div class="card"><div class="row2"><button class="ic" data-a="hw" data-n="-1">‹</button><b class="ser">${f(days[0])} – ${f(days[6])}</b><button class="ic" data-a="hw" data-n="1">›</button></div>
+<div class="ht"><span></span>${days.map((d, i) => `<span class="hd${d === t ? ' now' : ''}">${'MTWTFSS'[i]}</span>`).join('')}${H.map(h => {
+    const c = h.color || ch(h.chapter).color, n = days.filter(d => logs.some(l => l.habit === h.id && l.day === d)).length;
+    return `<button class="hl" data-a="ed" data-s="habits" data-id="${h.id}">${esc(h.emoji || '✨')} ${esc(h.name)}<small>${n}/7 · streak ${streakOf(h).n}${h.pts ? ' · ' + (h.pts > 0 ? '+' : '') + h.pts : ''}</small></button>${days.map(d => { const o = logs.some(l => l.habit === h.id && l.day === d); return `<button class="cell${h.kind === 'bad' ? ' bad' : ''}${o ? ' on' : ''}" style="--c:${c}" aria-pressed="${o}" aria-label="${esc(h.name)} ${d}" data-a="hc" data-id="${h.id}" data-d="${d}">${o ? esc(h.emoji || '✨') : ''}</button>`; }).join('')}`;
+  }).join('')}</div><button class="wide pri" data-a="add" data-s="habits">+ Habit</button></div><p class="mu" style="font-size:13px">Tapping a past day fills it in without moving today’s battery. Streaks pause while you’re away.</p>`;
+};
+A.hw = d => { HW += +d.n; render(); };
+A.hc = async d => {
+  const h = S.habits.find(x => x.id === d.id), l = live('habitLogs').find(x => x.habit === h.id && x.day === d.d), now = d.d === today();
+  if (l) { await DB.put('habitLogs', { ...l, deleted: true }); if (now && h.pts) await setE(S.meta.e - h.pts, 'undo: ' + h.name, h.chapter); }
+  else { await DB.put('habitLogs', { habit: h.id, day: d.d, t: Date.now() }); if (now && h.pts) await setE(S.meta.e + h.pts, h.name, h.chapter); }
+  render();
+};
+V.chores = () => { view.id = 'chores'; return V.ch(); };
+A.nm = async () => { const r = await ask('Name on the cover', [{ k: 'n', l: 'Name', val: S.meta.name }]); if (!r || !r.n.trim()) return; S.meta.name = r.n.trim(); await DB.put('meta', S.meta); render(); };
+function drawer() {
+  const sd = [['cal', 'Calendar'], ['admin', 'Admin'], ['chores', 'Chores & side quests'], ['thoughts', 'Thoughts'], ['quick', 'Quick mode'], ['stats', 'Stats'], ['sheet', 'Character sheet'], ['set', 'Settings']];
+  $('#drawer').innerHTML = `<button class="tab" data-a="go" data-v="home">Present moment &amp; today</button><button class="tab" data-a="go" data-v="habits">Habit tracker</button><h3 class="ser">Chapters</h3>${vis().map(c => `<button class="tab" style="--c:${c.color}" data-a="go" data-v="ch" data-id="${c.id}">${esc(c.name)}</button>`).join('')}<h3 class="ser">Side tools</h3>${sd.map(([v, l]) => `<button class="tab" ${v === 'chores' ? `style="--c:${ch('chores').color}" ` : ''}data-a="go" data-v="${v}">${l}</button>`).join('')}`;
+}
+A.dr = () => { const o = !$('#drawer').classList.contains('on'); if (o) drawer(); $('#drawer').classList.toggle('on', o); $('#veil').classList.toggle('on', o); };
+document.addEventListener('scroll', e => { const p = e.target; if (p.classList && p.classList.contains('pages')) { const i = Math.round(p.scrollLeft / p.clientWidth); document.querySelectorAll('.dots i').forEach((d, j) => d.classList.toggle('on', i === j)); } }, true);
+(() => {
+  let c = null, x0 = 0, y0 = 0, dx = 0;
+  document.addEventListener('pointerdown', e => { const s = e.target.closest('.swipe'); if (!s || e.target.closest('button')) return; c = s; x0 = e.clientX; y0 = e.clientY; dx = 0; });
+  document.addEventListener('pointermove', e => {
+    if (!c) return; const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!c.classList.contains('drag')) { if (Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my) * 1.5) c.classList.add('drag'); else return; }
+    dx = mx; c.style.transform = `translateX(${Math.max(-140, Math.min(140, dx))}px)`;
+  });
+  document.addEventListener('pointercancel', () => { if (c) { c.classList.remove('drag'); c.style.transform = ''; c = null; } });
+  document.addEventListener('pointerup', async () => {
+    if (!c) return; const s = c; c = null; if (!s.classList.contains('drag')) return;
+    s.classList.remove('drag'); s.style.transform = ''; swiped = 1; setTimeout(() => swiped = 0, 80);
+    if (Math.abs(dx) < 90) return;
+    const o = S.thoughts.find(t => t.id === s.dataset.id);
+    if (dx < 0) { o.archived = !o.archived; await DB.put('thoughts', o); toast(o.archived ? 'Archived' : 'Restored', async () => { o.archived = !o.archived; await DB.put('thoughts', o); render(); }); render(); }
+    else { const r = await ask('Move to', [{ k: 'cat', l: 'Category', type: 'list', opts: thoughtCats(), val: o.cat }, { k: 'chapter', l: 'Or a chapter', type: 'select', opts: [['', 'No chapter'], ...chOpts()], val: o.chapter || '' }]); if (r) { o.cat = r.cat.trim() || o.cat; o.chapter = r.chapter; await DB.put('thoughts', o); render(); } }
+  });
+})();
+function cover() {
+  const c = $('#cover'), h = new Date().getHours(), w = h >= 5 && h < 12 ? 'morning' : h >= 12 && h < 18 ? 'afternoon' : h >= 18 && h < 22 ? 'evening' : 'night';
+  c.innerHTML = `<svg class="fl1" viewBox="0 0 300 40" aria-hidden="true"><path pathLength="400" d="M10 28C60 4 110 40 150 20S240 8 290 24"/></svg><p class="cv-s">my life book</p><h1 class="write w1">Good ${w},</h1><h1 class="write w2">dear ${esc(S.meta.name)}</h1><svg class="fl2" viewBox="0 0 300 30" aria-hidden="true"><path pathLength="400" d="M20 18C80 4 130 28 190 14S260 10 282 16"/></svg><p class="cv-d">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p><div id="art"></div><small class="cv-t">tap to open</small>`;
+  c.hidden = false;
+}
+A.open = () => {
+  const c = $('#cover'), rm = S.meta.rm || matchMedia('(prefers-reduced-motion:reduce)').matches; c.classList.add('open');
+  setTimeout(() => { c.hidden = true; c.classList.remove('open'); welcome(); nudge(); }, rm ? 0 : 900);
+};
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'cover') A.open(); });
+
 /* ---------- Boot ---------- */
 (async () => {
   await DB.open(); await DB.load();
   if (!S.meta) {
-    S.meta = { id: 'main', e: 60, daily: {}, fin: { income: 0, savings: 0, target: 0 }, savHist: [], theme: 'auto', rm: false, hide: false, pop: 'daily', cur: 'health', last: null, cats: ['Idea', 'Feeling', 'Reminder', 'Log'] };
+    S.meta = { id: 'main', e: 60, daily: {}, fin: { income: 0, savings: 0, target: 0 }, savHist: [], theme: 'auto', rm: false, hide: false, pop: 'daily', cur: 'health', last: null, v: 2, name: 'Sam', cats: ['Idea', 'Feeling', 'Reminder', 'Log'] };
     await DB.put('meta', S.meta);
-    for (const [i, [id, name, color, dp]] of SEED.entries()) await DB.put('chapters', { id, name, color, dp, o: i });
-    for (const [chapter, name, kind, p] of HAB) await DB.put('habits', { chapter, name, kind, pts: p });
+    for (const [i, [id, name, color, dp]] of SEED.entries()) await DB.put('chapters', { id, name, color, dp, o: i, hidden: id === 'chores' ? '1' : '' });
+    for (const [chapter, name, kind, p, emoji] of HAB) await DB.put('habits', { chapter, name, kind, pts: p, emoji, color: ch(chapter).color });
+    await DB.put('quests', { chapter: 'chores', title: 'Reset one corner', state: 'active', pts: 3, items: [{ id: uid(), t: 'Clear the surface', pts: -2 }, { id: uid(), t: 'Put things back', pts: -2 }, { id: uid(), t: 'Wipe it down', pts: -1 }] });
     await DB.put('quests', { chapter: 'health', title: 'Ease into the week', state: 'active', pts: 5, items: [{ id: uid(), t: 'Drink a glass of water', pts: 2 }, { id: uid(), t: 'Ten-minute walk', pts: 5 }, { id: uid(), t: 'Stretch', pts: 3 }] });
   }
+  if (!S.meta.v) { const m = S.meta; m.v = 2; m.name = m.name || 'Sam'; const c = S.chapters.find(x => x.id === 'chores'); if (c) { c.hidden = '1'; await DB.put('chapters', c); } for (const h of S.habits) if (!h.emoji) { h.emoji = '✨'; h.color = ch(h.chapter).color; await DB.put('habits', h); } await DB.put('meta', m); }
   applyTheme(); matchMedia('(prefers-color-scheme:dark)').onchange = applyTheme;
-  history.replaceState(view, ''); paintBat(); render(); welcome(); nudge();
+  history.replaceState(view, ''); paintBat(); render(); cover();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 })();

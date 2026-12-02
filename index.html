@@ -21,15 +21,12 @@
   <button data-a="set" data-k="hide" aria-label="Hide amounts">◐</button>
 </header>
 <main id="app"></main>
+<button id="menu" data-a="dr" aria-label="Chapters and tools">☰</button>
+<div id="veil" data-a="dr"></div>
+<aside id="drawer" aria-label="Chapters and tools"></aside>
 <div id="nudge" hidden></div>
 <div id="toast" hidden></div>
-<nav>
-  <button data-a="go" data-v="home">Home</button>
-  <button data-a="go" data-v="quick">Quick</button>
-  <button data-a="go" data-v="cal">Calendar</button>
-  <button data-a="go" data-v="thoughts">Thoughts</button>
-  <button data-a="go" data-v="more">More</button>
-</nav>
+<div id="cover" role="button" tabindex="0" data-a="open" aria-label="Open your book" hidden></div>
 <dialog id="dlg"></dialog>
 <dialog id="tri"></dialog>
 <script src="app.js"></script>
