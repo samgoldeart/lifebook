@@ -18,12 +18,15 @@
   <button data-a="bm" aria-label="Less energy">−</button>
   <div id="bar" role="slider" aria-label="Energy" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div><span id="ev"></span><i id="dl"></i></div>
   <button data-a="bp" aria-label="More energy">+</button>
-  <button data-a="set" data-k="hide" aria-label="Hide amounts">◐</button>
 </header>
 <main id="app"></main>
-<button id="menu" data-a="dr" aria-label="Chapters and tools">☰</button>
-<div id="veil" data-a="dr"></div>
-<aside id="drawer" aria-label="Chapters and tools"></aside>
+<nav>
+  <button data-a="go" data-v="ch"><span class="e">📖</span>Chapters</button>
+  <button data-a="go" data-v="habits"><span class="e">✅</span>Habits</button>
+  <button class="mid" data-a="go" data-v="home"><span class="e">🌤️</span>Today</button>
+  <button data-a="go" data-v="cal"><span class="e">📅</span>Calendar</button>
+  <button data-a="go" data-v="acct"><span class="e">👤</span>Account</button>
+</nav>
 <div id="nudge" hidden></div>
 <div id="toast" hidden></div>
 <div id="cover" role="button" tabindex="0" data-a="open" aria-label="Open your book" hidden></div>
