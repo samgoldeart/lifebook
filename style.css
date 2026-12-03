@@ -182,3 +182,11 @@ nav button.mid.on{color:#111}
 .ctabs{display:flex;gap:8px;overflow-x:auto;padding:8px 0;position:sticky;top:calc(env(safe-area-inset-top) + 56px);z-index:4;background:var(--paper);scrollbar-width:none}
 .ctabs .chip{background:var(--pg);border-bottom:3px solid var(--c)}
 .ctabs .chip.on{background:var(--c);color:#111;font-weight:700}
+
+/* v4.1: readable battery number in both themes */
+#ev,#dl{color:var(--tx);text-shadow:0 0 5px var(--bg),0 0 2px var(--bg)}
+
+/* v4.2: cover greeting has no title squiggle; swipe panels only visible while swiping/open */
+#cover h1{background:none;padding:0}
+.swact{visibility:hidden}
+.swrap:has(.swipe.drag) .swact,.swrap:has(.swipe.ol) .swact.r,.swrap:has(.swipe.or) .swact.l{visibility:visible}

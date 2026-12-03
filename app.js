@@ -132,7 +132,7 @@ const spark = (v, lo, hi, c = 'var(--ac)') => v.length < 2 ? '<p class="mu">A li
 const bars = (rows, f = x => x) => { const mx = Math.max(...rows.map(r => Math.abs(r[1])), 1); return rows.map(([k, v, c]) => `<div class="bar" style="--c:${c || 'var(--ac)'}"><span>${esc(k)}</span><div class="pg"><i style="width:${Math.abs(v) / mx * 100}%"></i></div><b>${f(v)}</b></div>`).join('') || '<p class="mu">Nothing yet. This fills in as you use the app.</p>'; };
 
 /* ---------- Views ---------- */
-const V = {};
+const V = {}, A = {};
 V.home = () => `<div class="pages">${LEAVES.map((f, i) => `<section class="leaf" data-i="${i}">${f()}</section>`).join('')}</div><div class="dots">${LEAVES.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>`;
 V.quick = () => {
   const ev = dayItems(today()), hs = live('habits');
@@ -252,7 +252,6 @@ function applyTheme() {
 }
 
 /* ---------- Actions ---------- */
-const A = {};
 document.addEventListener('click', e => { if (swiped) return; const t = e.target.closest('[data-a]'); if (t && A[t.dataset.a]) A[t.dataset.a](t.dataset); });
 document.addEventListener('submit', async e => {
   const f = e.target.dataset.f; if (!f) return; e.preventDefault();
@@ -262,6 +261,7 @@ document.addEventListener('submit', async e => {
   render();
 });
 A.go = d => go(d.v, d.id);
+A.undo = async () => { const u = toast.u; toast.u = null; $('#toast').hidden = true; if (u) await u(); };
 A.cs = d => { view = { v: 'ch', id: d.id }; S.meta.cur = d.id; DB.put('meta', S.meta); history.replaceState(view, ''); render(); };
 A.bm = () => setE(S.meta.e - 5, 'manual');
 A.bp = () => setE(S.meta.e + 5, 'manual');
